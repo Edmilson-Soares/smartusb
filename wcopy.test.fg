@@ -41,7 +41,7 @@ test("layout MIFARE Classic: setores, trailers e tipos pelo SAK", (): error => {
     expect(wcopy.isTrailer(4)).toBe(false)
     expect(wcopy.isTrailer(143)).toBe(true)
     expect(wcopy.isTrailer(131)).toBe(false)
-    const [k1, f1] = wcopy.kindOf(0x08)
+    const k1, f1 = wcopy.kindOf(0x08)
     expect(k1).toBe("mifare_classic_1k")
     expect(f1).toBe("mifare_classic")
     expect(wcopy.kindOf(0x00)[0]).toBe("mifare_ultralight")
@@ -142,21 +142,21 @@ test("leitor simulado: firmware, poll, dicionário de chaves e leitura", (): err
     card.readBlock(8)?                           // outro setor: nova autenticação
     expect(hid.auths > 2).toBe(true)
 
-    const [_w, werr] = card.writeBlock(7, bytes("00000000000000000000000000000000", "hex"))
+    const _w, werr = card.writeBlock(7, bytes("00000000000000000000000000000000", "hex"))
     expect(werr.message).toContain("trailer")
-    const [_z, zerr] = card.writeBlock(0, bytes("00000000000000000000000000000000", "hex"))
+    const _z, zerr = card.writeBlock(0, bytes("00000000000000000000000000000000", "hex"))
     expect(zerr.message).toContain("bloco 0")
     expect(card.writeBlock(4, bytes("46500000000000000000000000000000", "hex"))?).toBe(true)
 
     // chave explícita errada: só ela é tentada
-    const [_a, aerr] = card.auth(4, "A0A1A2A3A4A5")
+    const _a, aerr = card.auth(4, "A0A1A2A3A4A5")
     expect(aerr.message).toContain("1 chave")
     return nil
 })
 
 // Com o leitor de verdade conectado, confere a conversa toda.
 fn _hasReader() {
-    const [d, err] = wcopy.find()
+    const d, err = wcopy.find()
     return err == nil && d != nil
 }
 let withReader = skip

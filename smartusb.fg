@@ -55,40 +55,40 @@ const _fn = _native.api
 _native.autoload()
 
 // O que foi detectado e carregado: { platform, os, file, path, loaded, error }.
-export fn nativeInfo() { return _native.info() }
+export fn nativeInfo(): map { return _native.info() }
 
 // setCooperative(false): esperas direto na lib (menor latência; congela as
 // outras tarefas fg enquanto espera). Padrão: true (esperas em fatias).
-export fn setCooperative(on) { return _setCoop(on) }
+export fn setCooperative(on: any): nil { return _setCoop(on) }
 
 // Tipos que a API de scanner sabe ler.
-export const SCANNER_KINDS = ["barcode_scanner", "rfid_reader", "msr", "scale"]
+export const SCANNER_KINDS: list<str> = ["barcode_scanner", "rfid_reader", "msr", "scale"]
 // Tipos que se usam com o fogusmartcard (PC/SC).
-export const SMARTCARD_KINDS = ["smartcard_reader", "nfc_reader", "security_token"]
+export const SMARTCARD_KINDS: list<str> = ["smartcard_reader", "nfc_reader", "security_token"]
 
 // Carrega a biblioteca nativa (native/<plataforma>/fogusmartusb, native/fogusmartusb,
 // o build do cargo ou FOGU_SMARTUSB_LIB). `path` força um arquivo ou pasta.
-export fn load(path = nil) {
+export fn load(path: str? = nil): (bool?, error) {
     return _native.load(path)
 }
 
 // Caminho da lib carregada (nil antes de load()).
-export fn libraryPath() { return _native.path }
+export fn libraryPath(): str? { return _native.path }
 
-fn _last_error() { return _native.lastError() }
+fn _last_error(): error { return _native.lastError() }
 
-fn _status(rc) { return _native.status(rc) }
+fn _status(rc: int): (bool?, error) { return _native.status(rc) }
 
 // Saídas da lib: chegam inteiras pelo callback (sink) do _native.fg, sem
 // buffer fixo nem a segunda chamada de *_pending. cap é ignorado (compatibilidade).
 struct _Out {
-    new(cap = 0) {}
-    text(f) { return _native.text(f) }
-    json(f) { return _native.json(f) }
+    new(cap: int = 0) {}
+    text(f: fn): (str?, error) { return _native.text(f) }
+    json(f: fn): (any, error) { return _native.json(f) }
 }
 
 // Bytes como hex: aceita str (já em hex), buffer ou lista de inteiros.
-export fn hex(value) {
+export fn hex(value: any): str {
     if value == nil { return "" }
     const t = typeof(value)
     if t == "str" { return value }
@@ -97,20 +97,20 @@ export fn hex(value) {
 }
 
 // hex -> buffer
-export fn fromHex(text) {
+export fn fromHex(text: str): buffer {
     if text == "" { return bytes([]) }
     return bytes(text, "hex")
 }
 
-fn _ms(timeout) { return _nms(timeout) }
+fn _ms(timeout: duration | int | nil): int { return _nms(timeout) }
 
-fn _has(list, value) {
+fn _has(list: list?, value: any): bool {
     for x in list { if x == value { return true } }
     return false
 }
 
 // kind pode ser "" (todos), um tipo ou uma lista de tipos.
-fn _kindMatches(device, kind) {
+fn _kindMatches(device: map, kind: str | list | nil): bool {
     if kind == "" || kind == nil { return true }
     if typeof(kind) == "str" { return device.kind == kind || _has(device.kinds, kind) }
     for k in kind {
@@ -119,7 +119,7 @@ fn _kindMatches(device, kind) {
     return false
 }
 
-export fn version() {
+export fn version(): (str?, error) {
     load()?
     return _native.text((b, n) => _fn.fsu_version(b, n))
 }
@@ -130,10 +130,9 @@ export fn version() {
 // [{ id, vid, pid, name, kind, kinds, category, confidence, source, vendor,
 //    product, serial, modes, ports, readers, interfaces, hid, speed, ... }]
 // kind filtra por tipo ("barcode_scanner" ou lista); hubs inclui os hubs.
-export fn devices(kind = "", hubs = false) {
+export fn devices(kind: str | list = "", hubs: bool = false): (list?, error) {
     load()?
-    let flags = 0
-    if hubs { flags = 1 }
+    const flags = hubs ? 1 : 0
     const list = new _Out(262144).json((b, n) => _fn.fsu_devices(flags, b, n))?
     if kind == "" { return list, nil }
     const out = []
@@ -144,32 +143,32 @@ export fn devices(kind = "", hubs = false) {
 }
 
 // Um aparelho pelo id, "vvvv:pppp", "vvvv:pppp:serial" ou porta ("COM5").
-export fn device(selector) {
+export fn device(selector: str): (map?, error) {
     load()?
     return new _Out(65536).json((b, n) => _fn.fsu_device(selector, b, n))
 }
 
 // Primeiro aparelho do tipo (ou lista de tipos), nil se não houver.
-export fn find(kind) {
+export fn find(kind: str | list): (map?, error) {
     const list = devices(kind)?
     if len(list) == 0 { return nil, nil }
     return list[0], nil
 }
 
 // Scanners de código de barras/QR, leitores RFID por teclado, tarja e balanças.
-export fn scanners() {
+export fn scanners(): (list?, error) {
     return devices(SCANNER_KINDS)
 }
 
 // Leitores de smart card, NFC e tokens (use com o módulo scard do smartcard).
-export fn smartcardReaders() {
+export fn smartcardReaders(): (list?, error) {
     return devices(SMARTCARD_KINDS)
 }
 
 // Reconhece um aparelho descrito à mão, sem ele conectado:
 // { vid, pid, product?, manufacturer?, interfaces?: [{ class, subclass, protocol }],
 //   hid?: [{ usage_page, usage }], ports? } -> { name, kind, category, modes, ... }
-export fn identify(desc) {
+export fn identify(desc: map): (map?, error) {
     load()?
     return new _Out(8192).json((b, n) => _fn.fsu_identify(json.stringify(desc), b, n))
 }
@@ -177,26 +176,26 @@ export fn identify(desc) {
 // Carrega uma base: um .json próprio [{ vid, pid?, name?, vendor?, kind? }]
 // (tem precedência) ou o usb.ids do linux-usb.org (nomes de ~20 mil
 // aparelhos; fogu run usbids baixa). Devolve quantas entradas entraram.
-export fn loadIds(path) {
+export fn loadIds(path: str): (int?, error) {
     load()?
     const n = _fn.fsu_db_load(path)
     if n < 0 { return nil, _last_error() }
     return n, nil
 }
 
-export fn clearIds() {
+export fn clearIds(): (bool?, error) {
     load()?
     _fn.fsu_db_clear()
     return true, nil
 }
 
-export fn idsSize() {
+export fn idsSize(): (int?, error) {
     load()?
     return _fn.fsu_db_count(), nil
 }
 
 // Nomes dos leitores PC/SC (os que o fogusmartcard usa em connect()).
-export fn pcscReaders() {
+export fn pcscReaders(): (list?, error) {
     load()?
     return new _Out(16384).json((b, n) => _fn.fsu_pcsc_readers(b, n))
 }
@@ -204,7 +203,7 @@ export fn pcscReaders() {
 // Analisa um texto lido, sem scanner: { text, aim, symbology, content }.
 // content.type: url, pix, emv_qr, nfce, nfe_key, boleto, arrecadacao, ean13,
 // ean8, upca, gtin14, gs1, cpf, cnpj, wifi, vcard, email, phone, json, number, text...
-export fn analyze(text) {
+export fn analyze(text: str): (map?, error) {
     load()?
     return new _Out(65536).json((b, n) => _fn.fsu_analyze(text, b, n))
 }
@@ -212,10 +211,10 @@ export fn analyze(text) {
 // ---- conectar / desconectar ----
 
 export struct Watcher {
-    handle = 0
-    _out = nil
+    handle: int = 0
+    _out: _Out? = nil
 
-    new(handle) {
+    new(handle: int) {
         this.handle = handle
         this._out = new _Out(262144)
     }
@@ -224,7 +223,7 @@ export struct Watcher {
     // [{ event: "added" | "removed" | "changed", id, kind, name, device }];
     // [] se o tempo acabou. Na primeira chamada os aparelhos presentes vêm
     // como "added". "changed": apareceu a porta COM/leitor PC/SC depois.
-    wait(timeout = -1) {
+    wait(timeout: duration | int = -1): (list?, error) {
         // em fatias (setCooperative): as outras tarefas fg rodam enquanto espera
         return waitLoop(_ms(timeout), (slice) => this._out.json((b, n) => _fn.fsu_watch_wait(this.handle, slice, b, n)))
     }
@@ -232,7 +231,7 @@ export struct Watcher {
     // Espera conectar um aparelho do tipo (ou lista de tipos; "" = qualquer)
     // e devolve o aparelho; nil se o tempo acabar. Um que já esteja
     // conectado conta (vem como "added" na primeira espera).
-    waitFor(kind = "", timeout = -1) {
+    waitFor(kind: str | list = "", timeout: duration | int = -1): (map?, error) {
         while true {
             const events = this.wait(timeout)?
             if len(events) == 0 { return nil, nil }
@@ -243,7 +242,7 @@ export struct Watcher {
         return nil, nil
     }
 
-    close() {
+    close(): (bool?, error) {
         if this.handle == 0 { return true, nil }
         const rc = _fn.fsu_watch_close(this.handle)
         this.handle = 0
@@ -252,10 +251,9 @@ export struct Watcher {
 }
 
 // Observa conexões USB. hubs inclui os hubs.
-export fn watch(hubs = false) {
+export fn watch(hubs: bool = false): (Watcher?, error) {
     load()?
-    let flags = 0
-    if hubs { flags = 1 }
+    const flags = hubs ? 1 : 0
     const h = _fn.fsu_watch_open(flags)
     if h < 0 { return nil, _last_error() }
     return new Watcher(h), nil
@@ -264,18 +262,18 @@ export fn watch(hubs = false) {
 // ---- scanners ----
 
 export struct Scanner {
-    handle = 0
-    mode = ""
-    target = ""
-    device = nil
-    _out = nil
+    handle: int = 0
+    mode: str? = ""
+    target: str? = ""
+    device: map? = nil
+    _out: _Out? = nil
 
-    new(handle) {
+    new(handle: int) {
         this.handle = handle
         this._out = new _Out(65536)
     }
 
-    _refresh() {
+    _refresh(): (bool?, error) {
         const i = this.info()?
         this.mode = i.mode
         this.target = i.target
@@ -287,13 +285,13 @@ export struct Scanner {
     // { text, raw, mode, aim, symbology, content, device, source, time }
     // ou nil se o tempo acabar. Em modo teclado vêm também keys,
     // avg_gap_ms e terminator.
-    read(timeout = -1) {
+    read(timeout: duration | int = -1): (map?, error) {
         // em fatias (setCooperative); o que já chegou fica guardado na lib entre as fatias
         return waitLoop(_ms(timeout), (slice) => this._out.json((b, n) => _fn.fsu_scanner_read(this.handle, slice, b, n)))
     }
 
     // Só o texto lido (ou nil se o tempo acabar).
-    readText(timeout = -1) {
+    readText(timeout: duration | int = -1): (str?, error) {
         const r = this.read(timeout)?
         if r == nil { return nil, nil }
         return r.text, nil
@@ -301,20 +299,19 @@ export struct Scanner {
 
     // Envia comandos ao scanner (modo serial ou HID): hex, buffer, lista ou
     // texto com write(text, true).
-    write(data, isText = false) {
-        let h = ""
-        if isText { h = bytes(data).hex() } else { h = hex(data) }
+    write(data: any, isText: bool = false): (int?, error) {
+        const h = isText ? bytes(data).hex() : hex(data)
         const n = _fn.fsu_scanner_write(this.handle, h)
         if n < 0 { return nil, _last_error() }
         return n, nil
     }
 
     // { mode, target, device, layout, idle_ms, min_length, max_gap_ms }
-    info() {
+    info(): (map?, error) {
         return this._out.json((b, n) => _fn.fsu_scanner_info(this.handle, b, n))
     }
 
-    close() {
+    close(): (bool?, error) {
         if this.handle == 0 { return true, nil }
         const rc = _fn.fsu_scanner_close(this.handle)
         this.handle = 0
@@ -332,7 +329,7 @@ export struct Scanner {
 //             max_gap_ms (ou false), baud, port, usage_page, aim (true),
 //             exclusive (modo teclado, Windows: as teclas do scanner não
 //             chegam à janela em foco; precisa de um scanner específico).
-export fn openScanner(selector = "", options = {}) {
+export fn openScanner(selector: str = "", options: map = {}): (Scanner?, error) {
     load()?
     const h = _fn.fsu_scanner_open(selector, json.stringify(options))
     if h < 0 { return nil, _last_error() }
@@ -342,9 +339,9 @@ export fn openScanner(selector = "", options = {}) {
 }
 
 // Uma leitura e fecha: o resultado de Scanner.read, ou nil.
-export fn scan(timeout = -1, selector = "", options = {}) {
+export fn scan(timeout: duration | int = -1, selector: str = "", options: map = {}): (map?, error) {
     const s = openScanner(selector, options)?
-    const [r, err] = s.read(timeout)
+    const r, err = s.read(timeout)
     s.close()?
     if err != nil { return nil, err }
     return r, nil
@@ -355,15 +352,15 @@ export fn scan(timeout = -1, selector = "", options = {}) {
 // { text, source: "vvvv:pppp", device, scan }; nil se o tempo acabar.
 // Útil para scanners baratos que se apresentam só como "USB Keyboard";
 // depois grave o VID/PID numa base própria (loadIds) com kind "barcode_scanner".
-export fn detectScanner(timeout = 30000, options = {}) {
+export fn detectScanner(timeout: duration | int = 30000, options: map = {}): (map?, error) {
     const s = openScanner("keyboard", options)?
-    const [r, err] = s.read(timeout)
+    const r, err = s.read(timeout)
     s.close()?
     if err != nil { return nil, err }
     if r == nil { return nil, nil }
-    let dev = nil
+    let dev: map? = nil
     if r.source != nil {
-        const [d, _e] = device(r.source)
+        const d, _e = device(r.source)
         dev = d
     }
     return { text: r.text, source: r.source, device: dev, scan: r }, nil
@@ -372,16 +369,16 @@ export fn detectScanner(timeout = 30000, options = {}) {
 // ---- HID genérico ----
 
 export struct Hid {
-    handle = 0
-    _out = nil
+    handle: int = 0
+    _out: _Out? = nil
 
-    new(handle) {
+    new(handle: int) {
         this.handle = handle
         this._out = new _Out(16384)
     }
 
     // Um relatório de entrada (buffer), ou nil se o tempo acabar.
-    read(timeout = -1) {
+    read(timeout: duration | int = -1): (buffer?, error) {
         const h = waitLoop(_ms(timeout), (slice) => {
             const r = this._out.text((b, n) => _fn.fsu_hid_read(this.handle, slice, b, n))?
             if r == "" { return nil, nil }
@@ -392,27 +389,27 @@ export struct Hid {
     }
 
     // Relatório de saída; o 1º byte é o número do relatório (0 se não usa).
-    write(data) {
+    write(data: any): (int?, error) {
         const n = _fn.fsu_hid_write(this.handle, hex(data))
         if n < 0 { return nil, _last_error() }
         return n, nil
     }
 
-    getFeature(reportId, length = 64) {
+    getFeature(reportId: int, length: int = 64): (buffer?, error) {
         const h = this._out.text((b, n) => _fn.fsu_hid_get_feature(this.handle, reportId, length, b, n))?
         return fromHex(h), nil
     }
 
-    sendFeature(data) {
+    sendFeature(data: any): (bool?, error) {
         return _status(_fn.fsu_hid_send_feature(this.handle, hex(data)))
     }
 
     // { path, usage_page, usage, vid, pid, product, manufacturer, serial }
-    info() {
+    info(): (map?, error) {
         return this._out.json((b, n) => _fn.fsu_hid_info(this.handle, b, n))
     }
 
-    close() {
+    close(): (bool?, error) {
         if this.handle == 0 { return true, nil }
         const rc = _fn.fsu_hid_close(this.handle)
         this.handle = 0
@@ -422,7 +419,7 @@ export struct Hid {
 
 // Abre um aparelho HID: caminho (device.hid[i].path), id ou "vvvv:pppp".
 // options: { usage_page, usage, interface } para escolher a coleção.
-export fn openHid(selector, options = {}) {
+export fn openHid(selector: str, options: map = {}): (Hid?, error) {
     load()?
     const h = _fn.fsu_hid_open(selector, json.stringify(options))
     if h < 0 { return nil, _last_error() }
@@ -433,13 +430,13 @@ export fn openHid(selector, options = {}) {
 
 // { usb: [aparelhos], system: [{ name, port, driver, default }] (Windows),
 //   usbprint: [caminhos] (Windows) }
-export fn printers() {
+export fn printers(): (map?, error) {
     load()?
     return new _Out(262144).json((b, n) => _fn.fsu_printers(b, n))
 }
 
 // Bytes ESC/POS de uma lista de comandos (veja Receipt e o README).
-export fn escpos(commands) {
+export fn escpos(commands: list): (buffer?, error) {
     load()?
     const h = new _Out(65536).text((b, n) => _fn.fsu_escpos(json.stringify(commands), b, n))?
     return fromHex(h), nil
@@ -447,41 +444,40 @@ export fn escpos(commands) {
 
 // Texto na página de código da impressora: "cp437", "cp850", "cp860",
 // "cp1252", "latin1" ou "utf8".
-export fn encode(text, codepage = "cp860") {
+export fn encode(text: str, codepage: str = "cp860"): (buffer?, error) {
     load()?
     const h = new _Out(65536).text((b, n) => _fn.fsu_encode(text, codepage, b, n))?
     return fromHex(h), nil
 }
 
 export struct Printer {
-    handle = 0
-    backend = ""
-    target = ""
-    _out = nil
+    handle: int = 0
+    backend: str? = ""
+    target: str? = ""
+    _out: _Out? = nil
 
-    new(handle) {
+    new(handle: int) {
         this.handle = handle
         this._out = new _Out(65536)
     }
 
     // Bytes crus (hex, buffer ou lista). No spooler cada chamada é um trabalho.
-    write(data) {
+    write(data: any): (int?, error) {
         const n = _fn.fsu_printer_write(this.handle, hex(data))
         if n < 0 { return nil, _last_error() }
         return n, nil
     }
 
     // Imprime um Receipt ou uma lista de comandos ESC/POS.
-    print(receipt) {
-        let cmds = receipt
-        if typeof(receipt) != "list" { cmds = receipt.commands }
+    print(receipt: Receipt | list): (int?, error) {
+        const cmds = typeof(receipt) == "list" ? receipt : receipt.commands
         const data = escpos(cmds)?
         return this.write(data)
     }
 
     // Resposta da impressora (buffer; vazio se o tempo acabar). Só nos
     // caminhos usb e serial.
-    read(timeout = 1000, max = 64) {
+    read(timeout: duration | int = 1000, max: int = 64): (buffer?, error) {
         const h = waitLoop(_ms(timeout), (slice) => {
             const r = this._out.text((b, n) => _fn.fsu_printer_read(this.handle, slice, max, b, n))?
             if r == "" { return nil, nil }
@@ -492,7 +488,7 @@ export struct Printer {
 
     // Status ESC/POS (DLE EOT): { online, drawer, paper_near_end, paper_out, raw };
     // nil nos campos que a impressora não respondeu.
-    status(timeout = 1000) {
+    status(timeout: duration | int = 1000): (map?, error) {
         this.write([16, 4, 1])?
         const a = this.read(timeout, 1)?
         this.write([16, 4, 4])?
@@ -514,11 +510,11 @@ export struct Printer {
     }
 
     // { backend, target, device }
-    info() {
+    info(): (map?, error) {
         return this._out.json((b, n) => _fn.fsu_printer_info(this.handle, b, n))
     }
 
-    close() {
+    close(): (bool?, error) {
         if this.handle == 0 { return true, nil }
         const rc = _fn.fsu_printer_close(this.handle)
         this.handle = 0
@@ -532,7 +528,7 @@ export struct Printer {
 //             nome), porta ("COM3"), "/dev/usb/lp0".
 //   options:  backend ("auto" | "spooler" | "usbprint" | "usb" | "serial" |
 //             "file"), baud, timeout_ms.
-export fn openPrinter(selector = "", options = {}) {
+export fn openPrinter(selector: str = "", options: map = {}): (Printer?, error) {
     load()?
     const h = _fn.fsu_printer_open(selector, json.stringify(options))
     if h < 0 { return nil, _last_error() }
@@ -549,52 +545,50 @@ export fn openPrinter(selector = "", options = {}) {
 //   r.qr("https://...").feed(3).cut()
 //   printer.print(r)?
 export struct Receipt {
-    commands = []
+    commands: list = []
 
-    new(codepage = "cp860") {
+    new(codepage: str = "cp860") {
         this.commands = [{ init: true }, { codepage: codepage }]
     }
 
-    _add(c) {
+    _add(c: map): Receipt {
         this.commands.push(c)
         return this
     }
 
-    text(t) { return this._add({ text: t }) }
-    line(t = "") { return this._add({ line: t }) }
-    bold(on = true) { return this._add({ bold: on }) }
-    underline(on = true) { return this._add({ underline: on }) }
-    invert(on = true) { return this._add({ invert: on }) }
-    left() { return this._add({ align: "left" }) }
-    center() { return this._add({ align: "center" }) }
-    right() { return this._add({ align: "right" }) }
+    text(t: str): Receipt { return this._add({ text: t }) }
+    line(t: str = ""): Receipt { return this._add({ line: t }) }
+    bold(on: bool = true): Receipt { return this._add({ bold: on }) }
+    underline(on: bool = true): Receipt { return this._add({ underline: on }) }
+    invert(on: bool = true): Receipt { return this._add({ invert: on }) }
+    left(): Receipt { return this._add({ align: "left" }) }
+    center(): Receipt { return this._add({ align: "center" }) }
+    right(): Receipt { return this._add({ align: "right" }) }
     // Tamanho do texto: 1 a 8 vezes (largura, altura; altura 0 = igual à largura).
-    size(width = 1, height = 0) {
-        let h = height
-        if h == 0 { h = width }
+    size(width: int = 1, height: int = 0): Receipt {
+        const h = height == 0 ? width : height
         return this._add({ size: [width, h] })
     }
     // QR Code: size 1..16, ec "l" | "m" | "q" | "h".
-    qr(data, size = 6, ec = "m") { return this._add({ qr: data, size: size, ec: ec }) }
+    qr(data: str, size: int = 6, ec: str = "m"): Receipt { return this._add({ qr: data, size: size, ec: ec }) }
     // type: ean13, ean8, upca, upce, code39, itf, codabar, code93, code128.
-    barcode(data, type = "code128", height = 80, hri = "below") {
+    barcode(data: str, type: str = "code128", height: int = 80, hri: str = "below"): Receipt {
         return this._add({ barcode: data, type: type, height: height, hri: hri })
     }
-    feed(lines = 1) { return this._add({ feed: lines }) }
-    cut(partial = false) {
-        if partial { return this._add({ cut: "partial" }) }
-        return this._add({ cut: true })
+    feed(lines: int = 1): Receipt { return this._add({ feed: lines }) }
+    cut(partial: bool = false): Receipt {
+        return this._add({ cut: partial ? "partial" : true })
     }
     // Abre a gaveta de dinheiro ligada à impressora (pino 2 ou 5).
-    drawer(pin = 2) { return this._add({ drawer: true, pin: pin }) }
-    beep(times = 1) { return this._add({ beep: times }) }
-    raw(data) { return this._add({ raw: hex(data) }) }
+    drawer(pin: int = 2): Receipt { return this._add({ drawer: true, pin: pin }) }
+    beep(times: int = 1): Receipt { return this._add({ beep: times }) }
+    raw(data: any): Receipt { return this._add({ raw: hex(data) }) }
 
-    bytes() { return escpos(this.commands) }
+    bytes(): (buffer?, error) { return escpos(this.commands) }
 }
 
 // Novo cupom ESC/POS na página de código da impressora.
-export fn receipt(codepage = "cp860") {
+export fn receipt(codepage: str = "cp860"): Receipt {
     return new Receipt(codepage)
 }
 
@@ -602,7 +596,7 @@ export fn receipt(codepage = "cp860") {
 
 // Leitores de digital com driver do Windows (Windows Hello):
 // [{ unit_id, description, manufacturer, model, serial, pool, firmware }]
-export fn fingerprintReaders() {
+export fn fingerprintReaders(): (list?, error) {
     load()?
     return new _Out(65536).json((b, n) => _fn.fsu_bio_units(b, n))
 }
@@ -612,7 +606,7 @@ export fn fingerprintReaders() {
 // unit_id }, { matched: false }, ou nil se o tempo acabar.
 // (A captura biométrica do Windows não pode ser fatiada: esta chamada espera
 // direto na lib, congelando as outras tarefas fg até o dedo ou o timeout.)
-export fn identifyFinger(timeout = 30000) {
+export fn identifyFinger(timeout: duration | int = 30000): (map?, error) {
     load()?
     const ms = _ms(timeout)
     return new _Out(8192).json((b, n) => _fn.fsu_bio_identify(ms, b, n))
@@ -621,7 +615,7 @@ export fn identifyFinger(timeout = 30000) {
 // Captura a imagem da digital (o Windows exige administrador):
 // { width, height, depth, dpi, finger, quality, record (ANSI 381, hex), saved }
 // ou nil. save: caminho .pgm ou .bmp para gravar a imagem.
-export fn captureFinger(timeout = 30000, save = "") {
+export fn captureFinger(timeout: duration | int = 30000, save: str = ""): (map?, error) {
     load()?
     const ms = _ms(timeout)
     return new _Out(4194304).json((b, n) => _fn.fsu_bio_capture(ms, save, b, n))

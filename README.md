@@ -50,8 +50,13 @@ o erro (com a lista de caminhos tentados) volta na primeira chamada que precisar
 | `macos-x64` | `native/macos-x64/libfogusmartusb.dylib` | — |
 | `macos-arm64` | `native/macos-arm64/libfogusmartusb.dylib` | — |
 
-**Instalação** (Fogu 0.8.0+): `fogu add Edmilson-Soares/smartusb@^0.2.0`. Os binários de `native/` vão
+**Instalação** (Fogu 0.8.7+): `fogu add Edmilson-Soares/smartusb@^0.3.0`. Os binários de `native/` vão
 no repositório git, então a lib já funciona depois de instalada — sem Rust/cargo na máquina.
+
+**Tipos** (0.3.0): a API de `smartusb.fg` e `wcopy.fg` (e o `_native.fg`) tem anotações de tipo do
+Fogu 0.8.7 — parâmetros, retornos `(T?, error)` e campos dos structs (`Scanner`, `Hid`, `Printer`,
+`Receipt`, `Reader`, `Card`...). O Fogu confere os tipos na entrada e na saída de cada chamada, e o
+`fogu check` aponta os erros antes de rodar (ex.: `openScanner(5)` → *parameter 'selector' expects str*).
 
 Ordem de busca: o caminho passado a `load(path)`, a variável `FOGU_SMARTUSB_LIB`,
 `native/<plataforma>/`, `native/` e o build do cargo no projeto em execução, uma
@@ -71,7 +76,7 @@ sh build.sh                  # Linux/macOS/WSL: o sistema atual
 sh build.sh all              # Linux x64/arm64 e macOS x64/arm64 (cargo-zigbuild + zig)
 ```
 
-## Callbacks do fogu:ffi (requer Fogu 0.8.0+)
+## Callbacks do fogu:ffi (requer Fogu 0.8.7+)
 
 A camada nativa usa `ffi.callback` (veja `_native.fg`, igual em todas as libs deste repositório):
 

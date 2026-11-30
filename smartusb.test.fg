@@ -39,7 +39,7 @@ test("reconhece aparelhos descritos à mão", (): error => {
     expect((usb.identify({ vid: "072f", pid: "2200" })?).kind).toBe("nfc_reader")
     expect((usb.identify({ vid: "0529", pid: "0620", interfaces: [{ class: 11 }] })?).kind).toBe("security_token")
     expect((usb.identify({ vid: "9999", pid: "1", interfaces: [{ class: 8, subclass: 6, protocol: 80 }] })?).kind).toBe("storage")
-    const [_r, err] = usb.identify({ pid: "1" })
+    const _r, err = usb.identify({ pid: "1" })
     expect(err.message).toContain("vid")
     return nil
 })
@@ -90,16 +90,16 @@ test("observa conexões", (): error => {
 })
 
 test("erros de scanner", (): error => {
-    const [_s, err] = usb.openScanner("COM250")
+    const _s, err = usb.openScanner("COM250")
     expect(err.message).toContain("COM250")
-    const [_t, err2] = usb.openScanner("", { mode: "nada" })
+    const _t, err2 = usb.openScanner("", { mode: "nada" })
     expect(err2.message).toContain("mode")
     return nil
 })
 
 // Modo teclado sem ninguém digitando: a leitura termina pelo tempo (nil).
 let onKeyboard = skip
-const [_probe, probeErr] = usb.openScanner("keyboard")
+const _probe, probeErr = usb.openScanner("keyboard")
 if probeErr == nil {
     _probe.close()
     onKeyboard = test
@@ -118,7 +118,7 @@ test("ESC/POS e páginas de código", (): error => {
     const r = usb.receipt("cp860")
     r.center().bold().line("Olá").cut()
     expect((r.bytes()?).hex()).toBe("1b401b74031b61011b45014f6ca00a1d564103")
-    const [_b, err] = usb.escpos([{ nada: 1 }])
+    const _b, err = usb.escpos([{ nada: 1 }])
     expect(err.message).toContain("unknown command")
     return nil
 })
@@ -126,19 +126,19 @@ test("ESC/POS e páginas de código", (): error => {
 test("impressoras instaladas e erros", (): error => {
     const p = usb.printers()?
     expect(typeof(p.system)).toBe("list")
-    const [_p, err] = usb.openPrinter("printer:__nao_existe__")
+    const _p, err = usb.openPrinter("printer:__nao_existe__")
     expect(err != nil).toBe(true)
     return nil
 })
 
 test("biometria não falha sem leitor", (): error => {
-    const [list, err] = usb.fingerprintReaders()
+    const list, err = usb.fingerprintReaders()
     if err == nil { expect(typeof(list)).toBe("list") }
     return nil
 })
 
 test("modo exclusivo exige um scanner específico", (): error => {
-    const [_s, err] = usb.openScanner("keyboard", { exclusive: true })
+    const _s, err = usb.openScanner("keyboard", { exclusive: true })
     expect(err.message).toContain("exclusive")
     return nil
 })

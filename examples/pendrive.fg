@@ -40,14 +40,14 @@ const SPEC = {
 
 // ---- unidades removíveis (Windows: fsutil/vol; Linux/macOS: /media, /Volumes) ----
 
-fn _cmd(prog, args) {
-    const [r, err] = process.run(prog, args)
+fn _cmd(prog: str, args: list<str>): str {
+    const r, err = process.run(prog, args)
     if err != nil || !r.ok { return "" }
     return r.stdout
 }
 
 // Letras das unidades removíveis presentes (Windows).
-fn unidadesRemoviveis() {
+fn unidadesRemoviveis(): list<str> {
     const out = []
     for c in "DEFGHIJKLMNOPQRSTUVWXYZ".chars() {
         const t = _cmd("fsutil", ["fsinfo", "drivetype", `${c}:`])
@@ -57,7 +57,7 @@ fn unidadesRemoviveis() {
 }
 
 // { letra, raiz, rotulo, total, livre } de uma unidade.
-fn infoUnidade(letra) {
+fn infoUnidade(letra: str): map {
     const info = { letra: letra, raiz: `${letra}/`, rotulo: "", total: 0, livre: 0 }
     const vol = _cmd("cmd", ["/C", `vol ${letra}`])
     for linha in vol.split("\n") {
@@ -80,10 +80,10 @@ fn infoUnidade(letra) {
     return info
 }
 
-fn gb(n) { return `${int(n / 10737418.24) / 100.0} GB` }
+fn gb(n: int): str { return `${int(n / 10737418.24) / 100.0} GB` }
 
 // Caminho dentro do pen drive: relativo à raiz, ou absoluto se já estiver nela.
-fn dentro(raiz, p) {
+fn dentro(raiz: str, p: str): str {
     const s = p.replace("\\", "/")
     if s.lower().starts_with(raiz.lower()) { return s }
     if s.len() >= 2 && s.slice(1, 2) == ":" { return s }           // outra unidade (origem de cópia)
@@ -91,13 +91,13 @@ fn dentro(raiz, p) {
     return raiz + s
 }
 
-fn soNoPendrive(raiz, p) {
+fn soNoPendrive(raiz: str, p: str): (bool?, error) {
     if !p.lower().starts_with(raiz.lower()) { return nil, error(`${p} está fora do pen drive (${raiz})`) }
     return true, nil
 }
 
 // Cópia recursiva (fs.copy copia um arquivo).
-fn copiar(origem, destino) {
+fn copiar(origem: str, destino: str): (bool?, error) {
     if fs.isDir(origem) {
         fs.mkdir(destino)?
         for nome in fs.list(origem)? { copiar(path.join(origem, nome), path.join(destino, nome))? }
@@ -112,11 +112,11 @@ fn copiar(origem, destino) {
     return true, nil
 }
 
-fn listar(pasta) {
+fn listar(pasta: str): (bool?, error) {
     const linhas = []
     for nome in fs.list(pasta)? {
         const p = path.join(pasta, nome)
-        const [st, err] = fs.stat(p)
+        const st, err = fs.stat(p)
         if err != nil { continue }
         if st.isDir { linhas.push([nome + "/", "<pasta>", ""]) } else { linhas.push([nome, str(st.size), time.format(st.modified, "%Y-%m-%d %H:%M")]) }
     }
@@ -124,7 +124,7 @@ fn listar(pasta) {
     return true, nil
 }
 
-fn main() {
+fn main(): (bool?, error) {
     const opts = cli.parse(SPEC, system.args)
     const cmd = opts.command ?? "info"
     const args = opts.get("args", {})
@@ -198,7 +198,7 @@ fn main() {
     return true, nil
 }
 
-const [_ok, err] = main()
+const _ok, err = main()
 if err != nil {
     print(`erro: ${err.message}`)
     system.exit(1)

@@ -25,15 +25,15 @@ import usb from "./smartusb.fg"
 import { ms as _ms } from "./_native.fg"
 import time from "fogu:time"
 
-export const VID_PID = "0416:b030"
+export const VID_PID: str = "0416:b030"
 
 // Chave que o programa do fabricante (e o driver wcopy-nfc) deixa nos
 // trailers dos setores que grava.
-export const KEY_WCOPY = "D3F7D3F7D3F7"
+export const KEY_WCOPY: str = "D3F7D3F7D3F7"
 
 // Chaves tentadas, nesta ordem, quando readBlock/writeBlock recebem key = ""
 // (a mesma lista do programa do fabricante).
-export const KNOWN_KEYS = [
+export const KNOWN_KEYS: list<str> = [
     KEY_WCOPY,
     "FFFFFFFFFFFF",   // padrão de fábrica do MIFARE Classic
     "A0A1A2A3A4A5",   // NXP AN10787 (MAD/NDEF)
@@ -48,7 +48,7 @@ const OUT_MARKER = 0x01
 const IN_MARKER = 0x02
 const OUT_TERMINATOR = 0xFE
 const IN_TERMINATOR = 0xFD
-const REPORT_SIZE = 64
+const REPORT_SIZE: int = 64
 
 const TFI_OUT = 0xD4
 const TFI_IN = 0xD5
@@ -85,7 +85,7 @@ const STATUS = {
     "43": "cartão desapareceu",
 }
 
-fn _bytes(value) {
+fn _bytes(value: str | buffer | list): list {
     const t = typeof(value)
     if t == "list" { return value }
     if t == "str" {
@@ -95,18 +95,17 @@ fn _bytes(value) {
     return value.toList()
 }
 
-fn _hexUpper(list) { return bytes(list).hex().upper() }
+fn _hexUpper(list: list): str { return bytes(list).hex().upper() }
 
-fn _statusText(code) {
+fn _statusText(code: int): str {
     const name = STATUS.get(str(code))
     const h = bytes([code]).hex()
-    if name == nil { return `status 0x${h}` }
-    return `${name} (status 0x${h})`
+    return name == nil ? `status 0x${h}` : `${name} (status 0x${h})`
 }
 
 // Monta um relatório de saída (lista de 64 bytes) para o corpo PN532
 // (TFI + comando + dados), com o contador seq.
-export fn frame(body, seq = 0) {
+export fn frame(body: list, seq: int = 0): list {
     const out = [OUT_MARKER, 0, seq & 0xFF, seq >> 8 & 0xFF, 0xFF, 0, 0, 0, len(body)]
     for b in body { out.push(b) }
     out[1] = len(out) + 2
@@ -124,7 +123,7 @@ export fn frame(body, seq = 0) {
 // periódico pelo mesmo canal) ou corrompidos. O firmware do leitor
 // acrescenta "90 00" ao fim do corpo (observado no aparelho real); quem
 // usa o corpo lê só os bytes que o comando define e ignora o resto.
-export fn parse(report) {
+export fn parse(report: str | buffer | list): list? {
     const r = _bytes(report)
     if len(r) < 6 || r[0] != IN_MARKER { return nil }
     const total = r[1]
@@ -139,18 +138,16 @@ export fn parse(report) {
 }
 
 // Setor de um bloco MIFARE Classic (1K/Mini: 4 blocos; 4K: 16 a partir do 128).
-export fn sectorOf(block) {
-    if block < 128 { return int(block / 4) }
-    return 32 + int((block - 128) / 16)
+export fn sectorOf(block: int): int {
+    return block < 128 ? int(block / 4) : 32 + int((block - 128) / 16)
 }
 
-export fn isTrailer(block) {
-    if block < 128 { return block % 4 == 3 }
-    return (block - 128) % 16 == 15
+export fn isTrailer(block: int): bool {
+    return block < 128 ? block % 4 == 3 : (block - 128) % 16 == 15
 }
 
 // Tipo e família pelo SAK (SEL_RES), nos mesmos nomes do smartcard.
-export fn kindOf(sak) {
+export fn kindOf(sak: int): (str, str) {
     if sak == 0x00 { return "mifare_ultralight", "mifare_ultralight" }
     if sak == 0x08 { return "mifare_classic_1k", "mifare_classic" }
     if sak == 0x18 { return "mifare_classic_4k", "mifare_classic" }
@@ -161,15 +158,15 @@ export fn kindOf(sak) {
 }
 
 export struct Reader {
-    hid = nil
-    seq = 0
-    fw = nil         // { ic, version, revision, support } depois de open()
+    hid: any = nil   // um usb.Hid, ou um simulado nos testes
+    seq: int = 0
+    fw: map? = nil        // { ic, version, revision, support } depois de open()
 
-    new(hid) {
+    new(hid: any) {
         this.hid = hid
     }
 
-    _send(body) {
+    _send(body: list): (bool?, error) {
         this.seq = (this.seq + 1) % 65536
         // número de relatório 0 na frente: o aparelho não numera relatórios
         this.hid.write([0].concat(frame(body, this.seq)))?
@@ -178,7 +175,7 @@ export struct Reader {
 
     // Espera a resposta ao comando cmd (D5, cmd+1), pulando os relatórios
     // de outro tipo. nil se o tempo acabar.
-    _recv(cmd, timeout = 2000) {
+    _recv(cmd: int, timeout: duration | int = 2000): (list?, error) {
         for i in 0..40 {
             const r = this.hid.read(timeout)?
             if r == nil { return nil, nil }
@@ -190,7 +187,7 @@ export struct Reader {
 
     // Envia um comando PN532 (lista: comando + dados, sem o TFI) e devolve a
     // resposta (lista, sem TFI nem código: só os dados).
-    command(cmd, data = [], timeout = 2000) {
+    command(cmd: int, data: str | buffer | list = [], timeout: duration | int = 2000): (list?, error) {
         // descarta o que ficou pendente de antes
         while true {
             const old = this.hid.read(0)?
@@ -203,7 +200,7 @@ export struct Reader {
     }
 
     // { ic, version, revision, support }: ic 0x32 = PN532.
-    firmware() {
+    firmware(): (map?, error) {
         const r = this.command(CMD_FIRMWARE)?
         if len(r) < 4 { return nil, error("resposta curta ao GetFirmwareVersion") }
         return { ic: r[0], version: `${r[1]}.${r[2]}`, revision: r[2], support: r[3] }, nil
@@ -211,7 +208,7 @@ export struct Reader {
 
     // InDataExchange com o cartão selecionado: devolve os dados da resposta
     // do cartão (lista) ou erro com o status do PN532.
-    exchange(tagCmd, timeout = 2000) {
+    exchange(tagCmd: str | buffer | list, timeout: duration | int = 2000): (list?, error) {
         const r = this.command(CMD_EXCHANGE, [1].concat(_bytes(tagCmd)), timeout)?
         if len(r) < 1 { return nil, error("resposta vazia ao InDataExchange") }
         if r[0] != 0 { return nil, error(`comando do cartão falhou: ${_statusText(r[0])}`) }
@@ -220,7 +217,7 @@ export struct Reader {
 
     // Procura um cartão ISO 14443-A (uma leitura do campo). Devolve o Card
     // ou nil se não há cartão no leitor.
-    _inlist() {
+    _inlist(): (Card?, error) {
         this._send([TFI_OUT, CMD_INLIST, 1, 0])?
         const body = this._recv(CMD_INLIST, 500)?
         if body == nil || len(body) < 3 { return nil, nil }
@@ -237,7 +234,7 @@ export struct Reader {
 
     // Espera um cartão aproximar (timeout: duração ou ms; -1 = sem limite).
     // Devolve o Card, ou nil se o tempo acabar.
-    poll(timeout = 3000) {
+    poll(timeout: duration | int = 3000): (Card?, error) {
         const ms = _ms(timeout)
         const t0 = time.monotonic()
         while true {
@@ -250,7 +247,7 @@ export struct Reader {
     }
 
     // Espera o cartão atual sair do leitor (timeout igual ao poll).
-    waitRemoved(uidHex, timeout = -1) {
+    waitRemoved(uidHex: str, timeout: duration | int = -1): (bool?, error) {
         const ms = _ms(timeout)
         const t0 = time.monotonic()
         while true {
@@ -274,36 +271,36 @@ export struct Reader {
 // memória: uid(), readBlock, writeBlock, readSector, readPages, writePages,
 // auth, read/write. key = "" tenta as KNOWN_KEYS.
 export struct Card {
-    reader = nil
-    uidList = []
-    uidHex = ""
-    atqa = []
-    sak = 0
-    kind = ""
-    family = ""
-    protocol = "iso14443a"
-    _sector = -1     // setor autenticado na sessão atual (-1 = nenhum)
-    _key = ""        // chave que abriu o setor atual (hex)
-    _keyB = false
+    reader: Reader? = nil
+    uidList: list = []
+    uidHex: str = ""
+    atqa: list = []
+    sak: int = 0
+    kind: str = ""
+    family: str = ""
+    protocol: str = "iso14443a"
+    _sector: int = -1     // setor autenticado na sessão atual (-1 = nenhum)
+    _key: str = ""        // chave que abriu o setor atual (hex)
+    _keyB: bool = false
 
-    new(reader, uid, atqa, sak) {
+    new(reader: Reader, uid: list, atqa: list, sak: int) {
         this.reader = reader
         this.uidList = uid
         this.uidHex = _hexUpper(uid)
         this.atqa = atqa
         this.sak = sak
-        const [kind, family] = kindOf(sak)
+        const kind, family = kindOf(sak)
         this.kind = kind
         this.family = family
     }
 
-    uid() { return this.uidHex, nil }
+    uid(): (str, error) { return this.uidHex, nil }
 
     // Chave (hex) que abriu o setor atual, "" se nenhum setor está autenticado.
-    key() { return this._key }
+    key(): str { return this._key }
 
     // Nome legível do tipo.
-    name() {
+    name(): str {
         const names = {
             mifare_ultralight: "MIFARE Ultralight / NTAG",
             mifare_classic_1k: "MIFARE Classic 1K",
@@ -316,7 +313,7 @@ export struct Card {
 
     // Seleciona o cartão de novo (a sessão RF cai depois de autenticações
     // falhadas). Erro se o cartão saiu ou se outro respondeu.
-    reselect() {
+    reselect(): (bool?, error) {
         const c = this.reader.poll(3000)?
         if c == nil { return nil, error("o cartão saiu do leitor") }
         if c.uidHex != this.uidHex {
@@ -328,21 +325,19 @@ export struct Card {
 
     // Autentica o setor do bloco (MIFARE Classic). key em hex ("" = tenta as
     // KNOWN_KEYS, na ordem); keyB usa a chave B. Devolve a chave que abriu.
-    auth(block, key = "", keyB = false) {
+    auth(block: int, key: str | buffer | list = "", keyB: bool = false): (str?, error) {
         if this.family != "mifare_classic" {
             return nil, error(`${this.name()} não usa autenticação MIFARE Classic`)
         }
-        let keys = KNOWN_KEYS
-        if key != "" { keys = [_hexUpper(_bytes(key))] }
-        let cmd = TAG_AUTH_A
-        if keyB { cmd = TAG_AUTH_B }
+        const keys = key != "" ? [_hexUpper(_bytes(key))] : KNOWN_KEYS
+        const cmd = keyB ? TAG_AUTH_B : TAG_AUTH_A
         let first = true
         let last = nil
         for k in keys {
             // uma autenticação falhada derruba a sessão: seleciona de novo
             if !first { this.reselect()? }
             first = false
-            const [_r, err] = this.reader.exchange([cmd, block].concat(_bytes(k)).concat(this.uidList))
+            const _r, err = this.reader.exchange([cmd, block].concat(_bytes(k)).concat(this.uidList))
             if err == nil {
                 this._sector = sectorOf(block)
                 this._key = k
@@ -351,12 +346,11 @@ export struct Card {
             }
             last = err
         }
-        let why = ""
-        if last != nil { why = `: ${last.message}` }
+        const why = last != nil ? `: ${last.message}` : ""
         return nil, error(`não autenticou o setor ${sectorOf(block)} com ${len(keys)} chave(s)${why}`)
     }
 
-    _ensureAuth(block, key, keyB) {
+    _ensureAuth(block: int, key: str | buffer | list, keyB: bool): (bool?, error) {
         if this.family != "mifare_classic" { return true, nil }
         const s = sectorOf(block)
         if this._sector == s && (key == "" || _hexUpper(_bytes(key)) == this._key) && keyB == this._keyB { return true, nil }
@@ -366,15 +360,15 @@ export struct Card {
     }
 
     // Lê 16 bytes (um bloco Classic, ou 4 páginas Ultralight a partir de addr).
-    read(addr, length = 16) {
-        const [data, err] = this.reader.exchange([TAG_READ, addr])
+    read(addr: int, length: int = 16): (buffer?, error) {
+        const data, err = this.reader.exchange([TAG_READ, addr])
         if err == nil { return bytes(data.slice(0, length)), nil }
         return nil, err
     }
 
     // Grava 16 bytes num bloco Classic ou 4 bytes numa página Ultralight,
     // sem as proteções (use writeBlock/writePages).
-    write(addr, data) {
+    write(addr: int, data: str | buffer | list): (bool?, error) {
         const d = _bytes(data)
         if this.family == "mifare_ultralight" {
             if len(d) != 4 { return nil, error(`página Ultralight tem 4 bytes, recebi ${len(d)}`) }
@@ -388,9 +382,9 @@ export struct Card {
 
     // Autentica e lê um bloco MIFARE Classic (buffer de 16 bytes). Se a
     // sessão RF caiu no meio, seleciona e autentica de novo uma vez.
-    readBlock(block, key = "", keyB = false) {
+    readBlock(block: int, key: str | buffer | list = "", keyB: bool = false): (buffer?, error) {
         this._ensureAuth(block, key, keyB)?
-        const [data, err] = this.read(block, 16)
+        const data, err = this.read(block, 16)
         if err == nil { return data, nil }
         this.reselect()?
         this.auth(block, key, keyB)?
@@ -399,7 +393,7 @@ export struct Card {
 
     // Autentica e grava um bloco MIFARE Classic (16 bytes). O bloco 0
     // (fabricante/UID) e os trailers (chaves e bits de acesso) exigem unsafe.
-    writeBlock(block, data, key = "", keyB = false, unsafe = false) {
+    writeBlock(block: int, data: str | buffer | list, key: str | buffer | list = "", keyB: bool = false, unsafe: bool = false): (bool?, error) {
         const d = _bytes(data)
         if len(d) != 16 { return nil, error(`bloco tem 16 bytes, recebi ${len(d)}`) }
         if block == 0 && !unsafe { return nil, error("o bloco 0 é do fabricante (UID); passe unsafe para gravar") }
@@ -408,7 +402,7 @@ export struct Card {
             if !accessBitsValid(d) { return nil, error(`trailer ${block} recusado: bits de acesso inconsistentes travariam o setor para sempre`) }
         }
         this._ensureAuth(block, key, keyB)?
-        const [_ok, err] = this.write(block, d)
+        const _ok, err = this.write(block, d)
         if err == nil { return true, nil }
         this.reselect()?
         this.auth(block, key, keyB)?
@@ -416,20 +410,16 @@ export struct Card {
     }
 
     // Todos os blocos de um setor (lista de buffers), inclusive o trailer.
-    readSector(sector, key = "", keyB = false) {
-        let first = sector * 4
-        let count = 4
-        if sector >= 32 {
-            first = 128 + (sector - 32) * 16
-            count = 16
-        }
+    readSector(sector: int, key: str | buffer | list = "", keyB: bool = false): (list?, error) {
+        const first = sector >= 32 ? 128 + (sector - 32) * 16 : sector * 4
+        const count = sector >= 32 ? 16 : 4
         const out = []
         for i in 0..count { out.push(this.readBlock(first + i, key, keyB)?) }
         return out, nil
     }
 
     // Ultralight/NTAG: count páginas (4 bytes cada) a partir de page.
-    readPages(page, count = 4) {
+    readPages(page: int, count: int = 4): (buffer?, error) {
         const data = []
         let p = page
         while len(data) < count * 4 {
@@ -442,7 +432,7 @@ export struct Card {
 
     // Ultralight/NTAG: grava data (múltiplo de 4 bytes) a partir de page.
     // As páginas 0..3 (UID, lock, OTP/CC: irreversíveis) exigem unsafe.
-    writePages(page, data, unsafe = false) {
+    writePages(page: int, data: str | buffer | list, unsafe: bool = false): (bool?, error) {
         const d = _bytes(data)
         if len(d) % 4 != 0 { return nil, error(`Ultralight grava páginas de 4 bytes, recebi ${len(d)}`) }
         if page < 4 && !unsafe { return nil, error(`a página ${page} tem UID/lock/OTP (irreversível); passe unsafe para gravar`) }
@@ -453,7 +443,7 @@ export struct Card {
     }
 
     // Lê o cartão inteiro (Classic: setores; Ultralight: páginas 0..15).
-    dump(key = "", keyB = false) {
+    dump(key: str | buffer | list = "", keyB: bool = false): (list?, error) {
         if this.family == "mifare_ultralight" {
             return [{ pages: this.readPages(0, 16)? }], nil
         }
@@ -462,18 +452,18 @@ export struct Card {
         if this.kind == "mifare_mini" { sectors = 5 }
         const out = []
         for s in 0..sectors {
-            const [blocks, err] = this.readSector(s, key, keyB)
+            const blocks, err = this.readSector(s, key, keyB)
             if err != nil { out.push({ sector: s, error: err.message }) } else { out.push({ sector: s, blocks: blocks, key: this._key }) }
         }
         return out, nil
     }
 
-    close() { return true, nil }
+    close(): (bool, error) { return true, nil }
 }
 
 // Bits de acesso de um trailer (bytes 6..8) são redundantes: cada bit
 // C1/C2/C3 aparece também invertido. Um trailer inconsistente trava o setor.
-export fn accessBitsValid(trailer) {
+export fn accessBitsValid(trailer: str | buffer | list): bool {
     const t = _bytes(trailer)
     if len(t) != 16 { return false }
     const b6 = t[6]
@@ -488,10 +478,10 @@ export fn accessBitsValid(trailer) {
 
 // Abre o leitor wCopy (o primeiro, ou o seletor do smartusb: id, "vvvv:pppp"
 // ou caminho HID). Confere a conversa com um GetFirmwareVersion.
-export fn open(selector = VID_PID) {
+export fn open(selector: str = VID_PID): (Reader?, error) {
     const hid = usb.openHid(selector, { interface: 0 })?
     const r = new Reader(hid)
-    const [fw, err] = r.firmware()
+    const fw, err = r.firmware()
     if err != nil {
         r.close()
         return nil, error(`leitor wCopy não respondeu (${err.message}); é mesmo um wCopy/NSCCN (0416:b030)?`)
@@ -502,12 +492,12 @@ export fn open(selector = VID_PID) {
 
 // Um Reader sobre qualquer objeto com write(data)/read(timeout)/close() de
 // relatórios HID (um usb.Hid, ou um simulado nos testes). Não confere o firmware.
-export fn fromHid(hid) {
+export fn fromHid(hid: any): Reader {
     return new Reader(hid)
 }
 
 // Há um leitor wCopy conectado? Devolve o aparelho do smartusb ou nil.
-export fn find() {
+export fn find(): (map?, error) {
     for d in usb.devices()? {
         if d.vid == "0416" && d.pid == "b030" { return d, nil }
     }
@@ -515,9 +505,9 @@ export fn find() {
 }
 
 // Atalho: abre o leitor, espera um cartão e devolve [reader, card].
-export fn waitForCard(timeout = -1) {
+export fn waitForCard(timeout: duration | int = -1): (list?, error) {
     const r = open()?
-    const [card, err] = r.poll(timeout)
+    const card, err = r.poll(timeout)
     if err != nil {
         r.close()
         return nil, err

@@ -17,7 +17,7 @@ import fs from "fogu:fs"
 import json from "fogu:json"
 import system from "fogu:system"
 
-const BASE = "devices.json"
+const BASE: str = "devices.json"
 
 const SPEC = {
     name: "barcode",
@@ -33,7 +33,7 @@ const SPEC = {
 }
 
 // Grava o VID/PID descoberto na base própria (devices.json), sem duplicar.
-fn aprender(dev) {
+fn aprender(dev: map): (bool?, error) {
     let lista = []
     if fs.exists(BASE) { lista = json.parse(fs.readText(BASE)?)? }
     const resto = []
@@ -45,7 +45,7 @@ fn aprender(dev) {
 }
 
 // Resumo do conteúdo analisado pela lib (r.content).
-fn resumo(c) {
+fn resumo(c: map): str {
     const t = c.type
     if t == "pix" || t == "emv_qr" { return `PIX: ${c.get("merchant", "")}, valor ${c.get("amount", "aberto")}, chave ${c.get("key", c.get("url", ""))}, CRC ok ${c.valid}` }
     if t == "nfce" { return `NFC-e: chave ${c.key} (válida: ${c.valid})` }
@@ -60,14 +60,14 @@ fn resumo(c) {
     return t
 }
 
-fn linhaCsv(r) {
+fn linhaCsv(r: map): str {
     const campos = [str(r.time), r.text, r.symbology ?? "", r.content.type, r.source ?? ""]
     const out = []
     for c in campos { out.push(`"${str(c).replace(`"`, `""`)}"`) }
     return out.join(";") + "\n"
 }
 
-fn main() {
+fn main(): (bool?, error) {
     const opts = cli.parse(SPEC, system.args)
     if fs.exists(BASE) { usb.loadIds(BASE)? }
     if fs.exists("data/usb.ids") { usb.loadIds("data/usb.ids")? }
@@ -98,16 +98,14 @@ fn main() {
 
     // 2. abrir e ler
     const s = usb.openScanner(seletor, { exclusive: opts.exclusivo, layout: opts.layout })?
-    let espera = opts.espera * 1000
-    if espera == 0 { espera = -1 }
+    const espera = opts.espera == 0 ? -1 : opts.espera * 1000
     print(`modo ${s.mode}; leia códigos (${opts.espera}s sem leitura encerra; Ctrl+C para sair)`)
     let n = 0
     while true {
         const r = s.read(espera)?
         if r == nil { break }
         n += 1
-        let sym = ""
-        if r.symbology != nil { sym = ` [${r.symbology}]` }
+        const sym = r.symbology != nil ? ` [${r.symbology}]` : ""
         print(`${n}. ${r.text}${sym}`)
         print(`   ${resumo(r.content)}`)
         if opts.csv != "" {
@@ -130,7 +128,7 @@ fn main() {
     return true, nil
 }
 
-const [_ok, err] = main()
+const _ok, err = main()
 if err != nil {
     print(`erro: ${err.message}`)
     system.exit(1)

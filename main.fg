@@ -2,18 +2,18 @@
 // que já estiver) e mostra o que for lido, com o tipo do conteúdo.
 //   fogu run build:native && fogu run usbids && fogu run main.fg
 import usb from "./smartusb.fg"
+import { Scanner } from "./smartusb.fg"
 import fs from "fogu:fs"
 
-fn showDevice(d) {
+fn showDevice(d: map): nil {
     print(`  ${d.id}  ${d.vid}:${d.pid}  ${d.category}: ${d.name}`)
     if len(d.modes) > 0 { print(`      leitura: ${d.modes.join(", ")}`) }
     for p in d.ports { print(`      porta: ${p}`) }
     for r in d.readers { print(`      leitor PC/SC: ${r}`) }
 }
 
-fn showScan(r) {
-    let sym = ""
-    if r.symbology != nil { sym = ` [${r.symbology}]` }
+fn showScan(r: map): nil {
+    const sym = r.symbology != nil ? ` [${r.symbology}]` : ""
     print(`lido${sym}: ${r.text}`)
     const c = r.content
     if c.type == "pix" { print(`  PIX: ${c.merchant}, valor ${c.amount ?? "aberto"}, chave ${c.key ?? c.url}, válido ${c.valid}`) }
@@ -24,7 +24,7 @@ fn showScan(r) {
     else { print(`  ${c.type}`) }
 }
 
-fn main() {
+fn main(): (bool?, error) {
     print(`fogusmartusb ${usb.version()?}`)
     if fs.exists("devices.json") { usb.loadIds("devices.json")? }
     if fs.exists("data/usb.ids") { print(`usb.ids: ${usb.loadIds("data/usb.ids")?} nomes`) }
@@ -37,7 +37,7 @@ fn main() {
     const dev = w.waitFor(usb.SCANNER_KINDS, 30s)?
     w.close()?
 
-    let s = nil
+    let s: Scanner? = nil
     if dev != nil {
         print(`scanner: ${dev.name} (${dev.modes.join(", ")})`)
         s = usb.openScanner(dev.id)?
@@ -57,5 +57,5 @@ fn main() {
     return true, nil
 }
 
-const [_ok, err] = main()
+const _ok, err = main()
 if err != nil { print(`erro: ${err.message}`) }
